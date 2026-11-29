@@ -1,0 +1,8 @@
+{
+  "name": "Sabji",
+  "description": "তাজা খেতের সবজি অর্ডার, UPI/PhonePe/Google Pay ও ক্যাশ অন ডেলিভারি পেমেন্ট, লাইভ অর্ডার ট্র্যাকিং, অ্যাডমিন স্টক ও দাম নিয়ন্ত্রণ এবং ডেলিভারি ম্যানেজমেন্ট অ্যাপ।",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

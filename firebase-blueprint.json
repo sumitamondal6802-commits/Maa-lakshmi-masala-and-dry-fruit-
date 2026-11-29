@@ -1,0 +1,634 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Pure spice or premium dry fruit catalog item with Bengali name, category, pricing, unit, and live inventory stock.",
+      "type": "object",
+      "properties": {
+        "nameBn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Product display name in Bengali"
+        },
+        "nameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Product reference name in English"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["ground_masala", "whole_masala", "dry_fruits", "dates_raisins", "nuts_seeds"],
+          "description": "Spice or dry fruit category key"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 90,
+          "description": "Selling unit such as 1 kg, 500g, or 1 bunch"
+        },
+        "price": {
+          "type": "number",
+          "description": "Current selling price in INR"
+        },
+        "mrp": {
+          "type": "number",
+          "description": "Original market price in INR"
+        },
+        "stock": {
+          "type": "number",
+          "description": "Available quantity in stock"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 150000,
+          "pattern": "^(|(/src/assets/|https://|data:image/(jpeg|jpg|png|webp);base64,).*)$",
+          "description": "Local studio photo path, HTTPS image URL, compressed raster Data URL, or empty if using botanical illustration"
+        },
+        "illustrationKey": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Fallback or botanical illustration identifier"
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Farm or region of origin"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "description": "Short freshness note in Bengali"
+        },
+        "isAvailable": {
+          "type": "boolean",
+          "description": "Whether the product is active for sale"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp"
+        }
+      },
+      "required": [
+        "nameBn",
+        "nameEn",
+        "category",
+        "unit",
+        "price",
+        "mrp",
+        "stock",
+        "imageUrl",
+        "illustrationKey",
+        "origin",
+        "description",
+        "isAvailable",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer vegetable order with delivery PII, bounded line items, payment method, and real-time tracking state.",
+      "type": "object",
+      "properties": {
+        "trackingCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9-]{4,32}$",
+          "description": "Human-readable order tracking code"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Authenticated Firebase UID of the buyer"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 240,
+          "description": "Recipient full name"
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9+ -]{10,15}$",
+          "description": "Recipient phone number"
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 720,
+          "description": "Street and house address"
+        },
+        "landmark": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional nearby landmark"
+        },
+        "pincode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[0-9]{6}$",
+          "description": "6-digit delivery postal code"
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 30 ordered vegetable line items"
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Items subtotal in INR"
+        },
+        "deliveryFee": {
+          "type": "number",
+          "description": "Delivery charge in INR"
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Grand total payable in INR"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["upi", "phonepe", "gpay", "cod"],
+          "description": "Selected payment method"
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["paid", "verification_pending", "pending_cod"],
+          "description": "Payment settlement status (verification_pending for customer-submitted UPI awaiting admin confirmation)"
+        },
+        "upiReference": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional UPI / PhonePe / Google Pay reference or ID"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["placed", "confirmed", "packed", "out_for_delivery", "delivered", "cancelled"],
+          "description": "Order fulfillment and delivery tracking stage"
+        },
+        "deliveryPartnerId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Assigned delivery partner UID or empty string"
+        },
+        "deliveryPartnerName": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Assigned delivery person display name"
+        },
+        "deliveryNote": {
+          "type": "string",
+          "maxLength": 480,
+          "description": "Live update note from dispatch or delivery partner"
+        },
+        "deliverySlot": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Customer requested delivery deadline or time window in Bengali"
+        },
+        "deliveryLat": {
+          "type": "number",
+          "description": "Pinned delivery latitude (-90 to 90)"
+        },
+        "deliveryLng": {
+          "type": "number",
+          "description": "Pinned delivery longitude (-180 to 180)"
+        },
+        "customerRating": {
+          "type": "number",
+          "description": "Customer 1 to 5 star rating submitted after delivery"
+        },
+        "customerReview": {
+          "type": "string",
+          "maxLength": 720,
+          "description": "Optional Bengali or text review note submitted by customer after delivery"
+        },
+        "ratedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when customer submitted the delivery rating"
+        },
+        "cancelReason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 720,
+          "description": "Reason provided by the customer (or admin) when cancelling the order"
+        },
+        "cancelledBy": {
+          "type": "string",
+          "enum": ["customer", "admin"],
+          "description": "Actor who cancelled the order"
+        },
+        "cancelledAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was cancelled"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp"
+        }
+      },
+      "required": [
+        "trackingCode",
+        "customerId",
+        "customerName",
+        "customerPhone",
+        "deliveryAddress",
+        "landmark",
+        "pincode",
+        "items",
+        "subtotal",
+        "deliveryFee",
+        "totalAmount",
+        "paymentMethod",
+        "paymentStatus",
+        "upiReference",
+        "status",
+        "deliveryPartnerId",
+        "deliveryPartnerName",
+        "deliveryNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private customer profile storing saved delivery address details, login history, and real-time active presence, strictly isolated to owner and admin.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "defaultAddress": {
+          "type": "string",
+          "maxLength": 720
+        },
+        "defaultPincode": {
+          "type": "string",
+          "maxLength": 6
+        },
+        "isOnline": {
+          "type": "boolean",
+          "description": "Whether the customer currently has an active signed-in session open"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the customer's most recent login session"
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the customer's most recent live presence heartbeat"
+        },
+        "loginCount": {
+          "type": "number",
+          "description": "Total number of recorded login sessions for this customer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["displayName", "email", "phone", "defaultAddress", "defaultPincode", "createdAt", "updatedAt"]
+    },
+    "DeliveryPartner": {
+      "title": "DeliveryPartner",
+      "description": "Delivery staff member managed by the store admin.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 240
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9+\\-\\s]{10,15}$"
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 240
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "phone", "area", "uid", "active", "createdAt", "updatedAt"]
+    },
+    "HeroSlide": {
+      "title": "HeroSlide",
+      "description": "Editable storefront hero slide template featuring vegetables and spices photography, Bengali headline, highlights, and category CTA.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "number",
+          "description": "Display order index (1 to 50)"
+        },
+        "tabLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Short tab label in Bengali"
+        },
+        "kicker": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Editorial kicker line above headline"
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 360,
+          "description": "Primary Bengali slide headline"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 720,
+          "description": "Supporting Bengali description"
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Up to 5 short Bengali highlight phrases"
+        },
+        "ctaLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Primary CTA button text"
+        },
+        "targetCategory": {
+          "type": "string",
+          "enum": ["all", "ground_masala", "whole_masala", "dry_fruits", "dates_raisins", "nuts_seeds"],
+          "description": "Catalog category selected when CTA is clicked"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 150000,
+          "pattern": "^(|(/src/assets/|https://|data:image/(jpeg|jpg|png|webp);base64,).*)$",
+          "description": "Slide banner photo path, HTTPS URL, or compressed raster Data URL"
+        },
+        "imageAlt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480,
+          "description": "Accessible alt text in Bengali"
+        },
+        "fallbackKey": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Fallback botanical illustration key"
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the slide is visible to customers"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "order",
+        "tabLabel",
+        "kicker",
+        "headline",
+        "description",
+        "highlights",
+        "ctaLabel",
+        "targetCategory",
+        "imageUrl",
+        "imageAlt",
+        "fallbackKey",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProfitConfig": {
+      "title": "ProfitConfig",
+      "description": "Admin-only profit margin and operating expense setup used to calculate net profit on top of total revenue.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["margin_percent", "cost_deduction"],
+          "description": "Profit calculation mode: percentage margin on revenue or direct purchase cost deduction"
+        },
+        "profitMarginPercent": {
+          "type": "number",
+          "description": "Configured gross profit percentage on revenue (0 to 100)"
+        },
+        "perOrderExpense": {
+          "type": "number",
+          "description": "Average packaging or rider cost per valid order in INR (0 to 5000)"
+        },
+        "fixedOperatingExpense": {
+          "type": "number",
+          "description": "Fixed store operating or miscellaneous expense in INR (0 to 5000000)"
+        },
+        "purchaseCostAmount": {
+          "type": "number",
+          "description": "Direct wholesale/purchase cost in INR when using cost deduction mode (0 to 10000000)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "mode",
+        "profitMarginPercent",
+        "perOrderExpense",
+        "fixedOperatingExpense",
+        "purchaseCostAmount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentConfig": {
+      "title": "PaymentConfig",
+      "description": "Store owner UPI receiving setup (VPA, payee name, optional QR image, and payment method toggles) readable by customers at checkout and edited strictly by admins.",
+      "type": "object",
+      "properties": {
+        "upiId": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^(|[a-zA-Z0-9._\\-]{2,60}@[a-zA-Z0-9._\\-]{2,40})$",
+          "description": "Merchant UPI VPA such as shopname@ybl or empty if not configured yet"
+        },
+        "payeeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Merchant display name shown on UPI apps and checkout"
+        },
+        "upiPhone": {
+          "type": "string",
+          "maxLength": 15,
+          "pattern": "^(|[0-9+\\-\\s]{10,15})$",
+          "description": "Optional merchant PhonePe/GPay registered mobile number"
+        },
+        "qrImageUrl": {
+          "type": "string",
+          "maxLength": 150000,
+          "pattern": "^(|(https://|data:image/(jpeg|jpg|png|webp);base64,).*)$",
+          "description": "Optional uploaded merchant UPI QR image (HTTPS URL or compressed raster Data URL)"
+        },
+        "paymentNote": {
+          "type": "string",
+          "maxLength": 480,
+          "description": "Short Bengali instruction displayed to customers during payment"
+        },
+        "enableUpi": {
+          "type": "boolean",
+          "description": "Whether online UPI (PhonePe/GPay/UPI QR) payments are enabled"
+        },
+        "enableCod": {
+          "type": "boolean",
+          "description": "Whether Cash on Delivery (COD) is enabled"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "upiId",
+        "payeeName",
+        "upiPhone",
+        "qrImageUrl",
+        "paymentNote",
+        "enableUpi",
+        "enableCod",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified store administrator role record managed strictly by the bootstrapped owner admin.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Public fresh vegetables and spices catalog readable by shoppers and managed strictly by admins."
+    },
+    "/hero_slides/{slideId}": {
+      "schema": { "$ref": "#/entities/HeroSlide" },
+      "description": "Public storefront hero slide templates readable by shoppers and edited strictly by admins."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders containing delivery PII, payment method, and real-time fulfillment status."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private customer delivery preferences restricted to owner and admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Store administrator access roster managed exclusively by the bootstrapped verified admin."
+    },
+    "/delivery_partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/DeliveryPartner" },
+      "description": "Store delivery personnel roster managed by admins."
+    },
+    "/store_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ProfitConfig" },
+      "description": "Admin-only store financial and profit calculation settings."
+    },
+    "/public_payment_config/{configId}": {
+      "schema": { "$ref": "#/entities/PaymentConfig" },
+      "description": "Public-readable merchant UPI receiving configuration (merchant_upi) managed strictly by admins."
+    }
+  }
+}

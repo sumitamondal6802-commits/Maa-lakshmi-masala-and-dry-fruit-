@@ -1,0 +1,550 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isStr(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    function isMaxStr(v, maxLen) {
+      return v is string && v.size() <= maxLen;
+    }
+
+    function isNum(v, minVal, maxVal) {
+      return v is number && v >= minVal && v <= maxVal;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'sumitamondal6802@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Product Validation Blueprint (Spices & Dry Fruits Only) ---
+    function isValidProduct(data) {
+      let k = data.keys();
+      return k.size() == 14
+        && k.hasAll([
+          'nameBn', 'nameEn', 'category', 'unit', 'price', 'mrp',
+          'stock', 'imageUrl', 'illustrationKey', 'origin',
+          'description', 'isAvailable', 'createdAt', 'updatedAt'
+        ])
+        && isStr(data.nameBn, 1, 240)
+        && isStr(data.nameEn, 1, 120)
+        && data.category in ['ground_masala', 'whole_masala', 'dry_fruits', 'dates_raisins', 'nuts_seeds']
+        && isStr(data.unit, 1, 90)
+        && isNum(data.price, 1, 10000)
+        && isNum(data.mrp, 1, 10000)
+        && isNum(data.stock, 0, 10000)
+        && isMaxStr(data.imageUrl, 150000)
+        && (data.imageUrl == '' || data.imageUrl.matches('^(/src/assets/|https://|data:image/(jpeg|jpg|png|webp);base64,).*$'))
+        && isMaxStr(data.illustrationKey, 40)
+        && isStr(data.origin, 1, 180)
+        && isStr(data.description, 1, 600)
+        && data.isAvailable is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductCreate(data) {
+      return isValidProduct(data)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    // --- Hero Slide Template Validation Blueprint ---
+    function isValidHeroSlide(data) {
+      let k = data.keys();
+      return k.size() == 14
+        && k.hasAll([
+          'order', 'tabLabel', 'kicker', 'headline', 'description',
+          'highlights', 'ctaLabel', 'targetCategory', 'imageUrl',
+          'imageAlt', 'fallbackKey', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && isNum(data.order, 1, 50)
+        && isStr(data.tabLabel, 1, 120)
+        && isStr(data.kicker, 1, 300)
+        && isStr(data.headline, 1, 360)
+        && isStr(data.description, 1, 720)
+        && data.highlights is list && data.highlights.size() <= 5
+        && (data.highlights.size() == 0 || isStr(data.highlights[0], 1, 240))
+        && isStr(data.ctaLabel, 1, 120)
+        && data.targetCategory in ['all', 'ground_masala', 'whole_masala', 'dry_fruits', 'dates_raisins', 'nuts_seeds']
+        && isMaxStr(data.imageUrl, 150000)
+        && (data.imageUrl == '' || data.imageUrl.matches('^(/src/assets/|https://|data:image/(jpeg|jpg|png|webp);base64,).*$'))
+        && isStr(data.imageAlt, 1, 480)
+        && isMaxStr(data.fallbackKey, 40)
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHeroSlideCreate(data) {
+      return isValidHeroSlide(data)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    // --- Order Validation Blueprint ---
+    function isValidOrderItem(item) {
+      return item is map
+        && item.keys().size() == 7
+        && item.keys().hasAll(['productId', 'nameBn', 'unit', 'price', 'quantity', 'imageUrl', 'illustrationKey'])
+        && isValidId(item.productId)
+        && item.nameBn is string && item.nameBn.size() > 0 && item.nameBn.size() <= 240
+        && item.unit is string && item.unit.size() > 0 && item.unit.size() <= 90
+        && item.price is number && item.price >= 1 && item.price <= 10000
+        && item.quantity is number && item.quantity >= 1 && item.quantity <= 100
+        && item.imageUrl is string && item.imageUrl.size() <= 300
+        && (item.imageUrl == '' || item.imageUrl.matches('^(/src/assets/|https://).*$'))
+        && item.illustrationKey is string && item.illustrationKey.size() <= 40;
+    }
+
+    function isValidOrderTotals(sub, fee, total) {
+      return sub is number && sub >= 1 && sub <= 200000
+        && fee is number && fee >= 0 && fee <= 500
+        && total is number
+        && total >= sub + fee - 0.01
+        && total <= sub + fee + 0.01;
+    }
+
+    function isValidOrderOptionals(data) {
+      return (!('deliverySlot' in data) || isMaxStr(data.deliverySlot, 200))
+        && (!('deliveryLat' in data) || isNum(data.deliveryLat, -90, 90))
+        && (!('deliveryLng' in data) || isNum(data.deliveryLng, -180, 180))
+        && (!('customerRating' in data) || (data.customerRating is int && data.customerRating >= 1 && data.customerRating <= 5))
+        && (!('customerReview' in data) || isMaxStr(data.customerReview, 720))
+        && (!('ratedAt' in data) || data.ratedAt is timestamp)
+        && (!('cancelReason' in data) || isStr(data.cancelReason, 1, 720))
+        && (!('cancelledBy' in data) || data.cancelledBy in ['customer', 'admin'])
+        && (!('cancelledAt' in data) || data.cancelledAt is timestamp);
+    }
+
+    function isValidOrder(data) {
+      let k = data.keys();
+      return k.hasAll([
+          'trackingCode', 'customerId', 'customerName', 'customerPhone',
+          'deliveryAddress', 'landmark', 'pincode', 'items',
+          'subtotal', 'deliveryFee', 'totalAmount',
+          'paymentMethod', 'paymentStatus', 'upiReference',
+          'status', 'deliveryPartnerId', 'deliveryPartnerName',
+          'deliveryNote', 'createdAt', 'updatedAt'
+        ])
+        && k.hasOnly([
+          'trackingCode', 'customerId', 'customerName', 'customerPhone',
+          'deliveryAddress', 'landmark', 'pincode', 'items',
+          'subtotal', 'deliveryFee', 'totalAmount',
+          'paymentMethod', 'paymentStatus', 'upiReference',
+          'status', 'deliveryPartnerId', 'deliveryPartnerName',
+          'deliveryNote', 'deliverySlot', 'deliveryLat', 'deliveryLng',
+          'customerRating', 'customerReview', 'ratedAt',
+          'cancelReason', 'cancelledBy', 'cancelledAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.trackingCode is string && data.trackingCode.size() <= 32 && data.trackingCode.matches('^[A-Z0-9-]{4,32}$')
+        && isValidId(data.customerId)
+        && isStr(data.customerName, 2, 240)
+        && data.customerPhone is string && data.customerPhone.size() <= 15 && data.customerPhone.matches('^[0-9+ -]{10,15}$')
+        && isStr(data.deliveryAddress, 5, 720)
+        && isMaxStr(data.landmark, 300)
+        && data.pincode is string && data.pincode.size() == 6 && data.pincode.matches('^[0-9]{6}$')
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
+        && isValidOrderItem(data.items[0])
+        && isValidOrderTotals(data.subtotal, data.deliveryFee, data.totalAmount)
+        && data.paymentMethod in ['upi', 'phonepe', 'gpay', 'cod']
+        && data.paymentStatus in ['paid', 'verification_pending', 'pending_cod']
+        && isMaxStr(data.upiReference, 80)
+        && data.status in ['placed', 'confirmed', 'packed', 'out_for_delivery', 'delivered', 'cancelled']
+        && (data.deliveryPartnerId == '' || isValidId(data.deliveryPartnerId))
+        && isMaxStr(data.deliveryPartnerName, 240)
+        && isMaxStr(data.deliveryNote, 480)
+        && isValidOrderOptionals(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderCreate(data) {
+      return isValidOrder(data)
+        && data.customerId == request.auth.uid
+        && data.status == 'placed'
+        && data.deliveryPartnerId == ''
+        && data.deliveryPartnerName == ''
+        && !data.keys().hasAny([
+          'customerRating', 'customerReview', 'ratedAt',
+          'cancelReason', 'cancelledBy', 'cancelledAt'
+        ])
+        && (
+          (data.subtotal >= 199 && data.deliveryFee == 0)
+          || (data.subtotal < 199 && data.deliveryFee == 20)
+        )
+        && (
+          (data.paymentMethod == 'cod' && data.paymentStatus == 'pending_cod' && data.upiReference == '')
+          || (data.paymentMethod != 'cod' && data.paymentStatus == 'verification_pending' && data.upiReference.size() >= 6)
+        )
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function canUpdateOrder(next, prev) {
+      let changed = next.diff(prev).affectedKeys();
+      return next.customerId == prev.customerId
+        && next.trackingCode == prev.trackingCode
+        && next.createdAt == prev.createdAt
+        && next.updatedAt == request.time
+        && (
+          // Action 1: Admin full order dispatch, UTR verification & status control (including terminal overrides)
+          (
+            isAdmin()
+            && (!('cancelledAt' in changed) || next.cancelledAt == request.time)
+            && changed.hasOnly([
+              'status', 'paymentStatus', 'deliveryPartnerId',
+              'deliveryPartnerName', 'deliveryNote', 'cancelledBy', 'cancelledAt', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Assigned delivery partner progression (locked once delivered or cancelled;
+          // may only mark COD orders as paid, never bypass online UPI verification)
+          (
+            prev.status != 'delivered'
+            && prev.status != 'cancelled'
+            && prev.deliveryPartnerId == request.auth.uid
+            && next.status in ['packed', 'out_for_delivery', 'delivered']
+            && (
+              next.paymentStatus == prev.paymentStatus
+              || (
+                prev.paymentMethod == 'cod'
+                && prev.paymentStatus == 'pending_cod'
+                && next.paymentStatus == 'paid'
+              )
+            )
+            && changed.hasOnly([
+              'status', 'paymentStatus', 'deliveryNote', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Customer cancels active order before dispatch (placed, confirmed, or packed) with mandatory reason
+          (
+            prev.customerId == request.auth.uid
+            && prev.status in ['placed', 'confirmed', 'packed']
+            && next.status == 'cancelled'
+            && next.cancelledBy == 'customer'
+            && isStr(next.cancelReason, 2, 720)
+            && next.cancelledAt == request.time
+            && changed.hasOnly([
+              'status', 'cancelReason', 'cancelledBy', 'cancelledAt', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 4: Customer submits one-time rating & optional review after delivery
+          (
+            prev.customerId == request.auth.uid
+            && prev.status == 'delivered'
+            && !('customerRating' in prev)
+            && next.customerRating is int
+            && next.customerRating >= 1
+            && next.customerRating <= 5
+            && next.ratedAt == request.time
+            && changed.hasOnly([
+              'customerRating', 'customerReview', 'ratedAt', 'updatedAt'
+            ])
+          )
+        );
+    }
+
+    // --- User Profile Validation Blueprint ---
+    function isValidUser(data) {
+      let k = data.keys();
+      return k.hasAll([
+          'displayName', 'email', 'phone', 'defaultAddress',
+          'defaultPincode', 'createdAt', 'updatedAt'
+        ])
+        && k.hasOnly([
+          'displayName', 'email', 'phone', 'defaultAddress',
+          'defaultPincode', 'isOnline', 'lastLoginAt', 'lastActiveAt',
+          'loginCount', 'createdAt', 'updatedAt'
+        ])
+        && isStr(data.displayName, 1, 240)
+        && isStr(data.email, 3, 120)
+        && isMaxStr(data.phone, 15) && (data.phone == '' || data.phone.matches('^[0-9+ -]{10,15}$'))
+        && isMaxStr(data.defaultAddress, 720)
+        && isMaxStr(data.defaultPincode, 6) && (data.defaultPincode == '' || data.defaultPincode.matches('^[0-9]{6}$'))
+        && (!('isOnline' in data) || data.isOnline is bool)
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp)
+        && (!('lastActiveAt' in data) || data.lastActiveAt is timestamp)
+        && (!('loginCount' in data) || (data.loginCount is int && data.loginCount >= 1 && data.loginCount <= 1000000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserCreate(data) {
+      return isValidUser(data)
+        && data.email == request.auth.token.email
+        && (!('lastLoginAt' in data) || data.lastLoginAt == request.time)
+        && (!('lastActiveAt' in data) || data.lastActiveAt == request.time)
+        && (!('loginCount' in data) || data.loginCount == 1)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    // --- Admin Roster Validation Blueprint ---
+    function isValidAdminRecord(data) {
+      let k = data.keys();
+      return k.size() == 4
+        && k.hasAll(['email', 'role', 'createdAt', 'updatedAt'])
+        && isStr(data.email, 3, 120)
+        && data.role == 'admin'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecordCreate(data) {
+      return isValidAdminRecord(data)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    // --- Delivery Partner Validation Blueprint ---
+    function isValidDeliveryPartner(data) {
+      let k = data.keys();
+      return k.size() == 7
+        && k.hasAll(['name', 'phone', 'area', 'uid', 'active', 'createdAt', 'updatedAt'])
+        && isStr(data.name, 2, 240)
+        && data.phone is string && data.phone.size() <= 15 && data.phone.matches('^[0-9+ -]{10,15}$')
+        && isStr(data.area, 2, 240)
+        && (data.uid == '' || isValidId(data.uid))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeliveryPartnerCreate(data) {
+      return isValidDeliveryPartner(data)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    // --- Store Profit Settings Validation Blueprint ---
+    function isValidProfitConfig(data) {
+      let k = data.keys();
+      return k.size() == 7
+        && k.hasAll([
+          'mode', 'profitMarginPercent', 'perOrderExpense',
+          'fixedOperatingExpense', 'purchaseCostAmount', 'createdAt', 'updatedAt'
+        ])
+        && data.mode in ['margin_percent', 'cost_deduction']
+        && isNum(data.profitMarginPercent, 0, 100)
+        && isNum(data.perOrderExpense, 0, 5000)
+        && isNum(data.fixedOperatingExpense, 0, 5000000)
+        && isNum(data.purchaseCostAmount, 0, 10000000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfitConfigCreate(data) {
+      return isValidProfitConfig(data)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    // --- Merchant Payment Receiving Configuration Blueprint ---
+    function isValidPaymentConfig(data) {
+      let k = data.keys();
+      return k.size() == 9
+        && k.hasAll([
+          'upiId', 'payeeName', 'upiPhone', 'qrImageUrl',
+          'paymentNote', 'enableUpi', 'enableCod', 'createdAt', 'updatedAt'
+        ])
+        && isMaxStr(data.upiId, 100) && (data.upiId == '' || data.upiId.matches('^[a-zA-Z0-9._-]{2,60}@[a-zA-Z0-9._-]{2,40}$'))
+        && isStr(data.payeeName, 1, 240)
+        && isMaxStr(data.upiPhone, 15) && (data.upiPhone == '' || data.upiPhone.matches('^[0-9+ -]{10,15}$'))
+        && isMaxStr(data.qrImageUrl, 150000) && (data.qrImageUrl == '' || data.qrImageUrl.matches('^(https://|data:image/(jpeg|jpg|png|webp);base64,).*$'))
+        && isMaxStr(data.paymentNote, 480)
+        && data.enableUpi is bool
+        && data.enableCod is bool
+        && (data.enableUpi || data.enableCod)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentConfigCreate(data) {
+      return isValidPaymentConfig(data)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    // --- Collection: /products/{productId} ---
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isVerified() && isValidId(productId) && isValidProductCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(productId) && isValidProduct(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameBn', 'nameEn', 'category', 'unit', 'price', 'mrp',
+          'stock', 'imageUrl', 'illustrationKey', 'origin',
+          'description', 'isAvailable', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(productId) && isAdmin();
+    }
+
+    // --- Collection: /hero_slides/{slideId} ---
+    match /hero_slides/{slideId} {
+      allow get: if isValidId(slideId);
+      allow list: if true;
+      allow create: if isVerified() && isValidId(slideId) && isValidHeroSlideCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(slideId) && isValidHeroSlide(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'order', 'tabLabel', 'kicker', 'headline', 'description',
+          'highlights', 'ctaLabel', 'targetCategory', 'imageUrl',
+          'imageAlt', 'fallbackKey', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(slideId) && isAdmin();
+    }
+
+    // --- Collection: /orders/{orderId} ---
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (
+        existing().customerId == request.auth.uid
+        || existing().deliveryPartnerId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.customerId == request.auth.uid
+        || resource.data.deliveryPartnerId == request.auth.uid
+        || isBootstrappedAdmin()
+      );
+      allow create: if isVerified() && isValidId(orderId) && isValidOrderCreate(incoming());
+      allow update: if isVerified() && isValidId(orderId) && isValidOrder(incoming()) && canUpdateOrder(incoming(), existing());
+      allow delete: if isVerified() && isValidId(orderId) && isAdmin();
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && isBootstrappedAdmin();
+      allow create: if isVerified() && isValidId(userId) && userId == request.auth.uid && isValidUserCreate(incoming());
+      allow update: if isVerified() && isValidId(userId) && userId == request.auth.uid
+        && isValidUser(incoming())
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (!('lastLoginAt' in incoming().diff(existing()).affectedKeys()) || incoming().lastLoginAt == request.time)
+        && (!('lastActiveAt' in incoming().diff(existing()).affectedKeys()) || incoming().lastActiveAt == request.time)
+        && (
+          !('loginCount' in incoming().diff(existing()).affectedKeys())
+          || (
+            incoming().loginCount is int
+            && incoming().loginCount >= 1
+            && (
+              (!('loginCount' in existing()) && incoming().loginCount == 1)
+              || ('loginCount' in existing() && incoming().loginCount == existing().loginCount + 1)
+            )
+          )
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'phone', 'defaultAddress', 'defaultPincode',
+          'isOnline', 'lastLoginAt', 'lastActiveAt', 'loginCount', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- Collection: /admins/{userId} ---
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isBootstrappedAdmin());
+      allow list: if isSignedIn() && isBootstrappedAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidAdminRecordCreate(incoming()) && isBootstrappedAdmin();
+      allow update: if isVerified() && isValidId(userId) && isValidAdminRecord(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isBootstrappedAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && isBootstrappedAdmin();
+    }
+
+    // --- Collection: /delivery_partners/{partnerId} ---
+    match /delivery_partners/{partnerId} {
+      allow get: if isSignedIn() && isValidId(partnerId) && (
+        existing().uid == request.auth.uid
+        || partnerId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.uid == request.auth.uid);
+      allow create: if isVerified() && isValidId(partnerId) && isValidDeliveryPartnerCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(partnerId) && isValidDeliveryPartner(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'phone', 'area', 'uid', 'active', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(partnerId) && isAdmin();
+    }
+
+    // --- Collection: /store_settings/{settingId} (Admin-Only Financial & Profit Setup) ---
+    match /store_settings/{settingId} {
+      allow get: if isVerified() && isValidId(settingId) && isAdmin();
+      allow list: if false;
+      allow create: if isVerified() && isValidId(settingId) && isValidProfitConfigCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(settingId) && isValidProfitConfig(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'mode', 'profitMarginPercent', 'perOrderExpense',
+          'fixedOperatingExpense', 'purchaseCostAmount', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(settingId) && isAdmin();
+    }
+
+    // --- Collection: /public_payment_config/{configId} (Public Checkout Read for merchant_upi, Admin-Only Write) ---
+    match /public_payment_config/{configId} {
+      allow get: if isValidId(configId) && (configId == 'merchant_upi' || isAdmin());
+      allow list: if false;
+      allow create: if isVerified() && isValidId(configId) && isValidPaymentConfigCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(configId) && isValidPaymentConfig(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'upiId', 'payeeName', 'upiPhone', 'qrImageUrl',
+          'paymentNote', 'enableUpi', 'enableCod', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(configId) && isAdmin();
+    }
+  }
+}
